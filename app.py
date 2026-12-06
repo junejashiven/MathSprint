@@ -1,3 +1,16 @@
+"""
+===============================================================================
+MathSprint - Arcade Math for Classrooms
+Main Streamlit Application Entry Point
+
+Author: MathSprint Team
+Description: 
+    A gamified math platform featuring arcade-style games, teacher management 
+    tools, real-time AI question generation via Gemini, and classroom assignment 
+    tracking.
+===============================================================================
+"""
+
 import streamlit as st
 from utils.auth import init_session, login_screen
 from utils.question_gen import generate_questions
@@ -8,6 +21,9 @@ from games.equation_builder import equation_builder
 from games.math_tower import math_tower
 from games.speed_round import speed_round
 
+# -----------------------------------------------------------------------------
+# Page Configuration & Layout Settings
+# -----------------------------------------------------------------------------
 st.set_page_config(
     page_title="MathSprint",
     page_icon="🚀",
@@ -15,7 +31,9 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Arcade-style CSS
+# -----------------------------------------------------------------------------
+# Custom Arcade Styling & CSS Injection
+# -----------------------------------------------------------------------------
 st.markdown("""
 <style>
     .stApp {
@@ -42,14 +60,19 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
+# Initialize session state variables and user authentication context
 init_session()
 
-# ---------- LOGIN ----------
+# -----------------------------------------------------------------------------
+# Authentication Check
+# -----------------------------------------------------------------------------
 if st.session_state.role is None:
     login_screen()
     st.stop()
 
-# ---------- SIDEBAR ----------
+# -----------------------------------------------------------------------------
+# Navigation Sidebar
+# -----------------------------------------------------------------------------
 with st.sidebar:
     st.markdown(f"### 👋 Hi, {st.session_state.user_name}")
     st.markdown(f"**Role:** {st.session_state.role.title()}")
@@ -83,9 +106,11 @@ with st.sidebar:
             del st.session_state[k]
         st.rerun()
 
-# ---------- MAIN AREA ----------
+# -----------------------------------------------------------------------------
+# Main Application View Router
+# -----------------------------------------------------------------------------
 if st.session_state.current_game:
-    # Show selected game
+    # Route to selected minigame module
     if st.session_state.current_game == "adsumudi":
         adsumudi_game()
     elif st.session_state.current_game == "blitz":
@@ -99,7 +124,7 @@ if st.session_state.current_game:
     elif st.session_state.current_game == "speed":
         speed_round()
 else:
-    # Dashboard
+    # Main Dashboard View
     st.markdown("# 🚀 MathSprint Dashboard")
 
     if st.session_state.role == "teacher":
@@ -153,7 +178,7 @@ else:
             st.markdown(f"**Topic:** {prompt}")
             st.markdown("---")
             for i, q in enumerate(st.session_state.generated_questions, 1):
-                # hide answers for printing
+                # Hide answers for clean printing output
                 clean = q.split("(")[0].strip()
                 st.markdown(f"**{i}.** {clean}")
                 st.write("")
@@ -166,13 +191,12 @@ else:
                     for q in a["questions"]:
                         st.write(q)
 
-    else:  # student
+    else:  # Student View
         st.markdown(f"### Welcome, {st.session_state.user_name}!")
         st.info(f"You joined class: **{st.session_state.joined_class}**")
 
         st.markdown("#### Your Assignments")
-        # In a real app we would fetch from DB by class code.
-        # For demo we show any assignments that exist in session (teacher must be same browser)
+        # Display active assignments stored in session state
         if st.session_state.assignments:
             for a in st.session_state.assignments:
                 with st.expander(a["title"], expanded=True):
@@ -185,8 +209,8 @@ else:
         else:
             st.write("No assignments yet. Ask your teacher to generate some, or just play the games on the left! 🎮")
 
+# -----------------------------------------------------------------------------
+# Footer Section
+# -----------------------------------------------------------------------------
 st.markdown("---")
 st.caption("MathSprint • Arcade Math for Classrooms • Demo Prototype")
-
-# Top-level variable to satisfy deployment servers looking for 'app'
-app = st.session_state
