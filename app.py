@@ -187,3 +187,6 @@ else:
 
 st.markdown("---")
 st.caption("MathSprint • Arcade Math for Classrooms • Demo Prototype")
+
+# Top-level variable to satisfy deployment servers looking for 'app'
+app = st.session_state
