@@ -1,33 +1,11 @@
-# Environment & secrets
 .env
 .env.local
 *.env
-
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-venv/
+node_modules/
+dist/
 .venv/
-env/
-ENV/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# Streamlit
-.streamlit/secrets.toml
-
-# OS / IDE
+venv/
+__pycache__/
+*.pyc
 .DS_Store
-.idea/
-.vscode/
-*.swp
-*.swo
-
-# Logs & temp
-*.log
-tmp/
-temp/
+.vercel/
