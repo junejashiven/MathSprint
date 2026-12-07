@@ -1,52 +1,19 @@
 
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 
 const COLORS = ["#38bdf8", "#a78bfa", "#fb7185", "#4ade80", "#facc15"];
 const ALL_OPS = ["+", "−", "×", "÷"];
 
-function calculate(tokens) {
-  const values = [];
-  const ops = [];
-  const priority = { "+": 1, "-": 1, "*": 2, "/": 2 };
-
-  const apply = () => {
-    const op = ops.pop();
-    const b = values.pop();
-    const a = values.pop();
-
-    if (op === "+") values.push(a + b);
-    if (op === "-") values.push(a - b);
-    if (op === "*") values.push(a * b);
-    if (op === "/") values.push(a / b);
-  };
-
-  tokens.forEach(token => {
-    if (typeof token === "number") {
-      values.push(token);
-    } else {
-      const op = token === "×" ? "*" :
-        token === "÷" ? "/" :
-        token === "−" ? "-" : token;
-
-      while (
-        ops.length &&
-        priority[ops[ops.length - 1]] >= priority[op]
-      ) {
-        apply();
-      }
-
-      ops.push(op);
-    }
-  });
-
-  while (ops.length) apply();
-
-  return values[0];
+function calculate(a, op, b) {
+  if (op === "+") return a + b;
+  if (op === "−") return a - b;
+  if (op === "×") return a * b;
+  if (op === "÷") return b === 0 ? null : a / b;
+  return null;
 }
 
 function makePuzzle(level, fun) {
   const cap = [15, 25, 40][level - 1];
-  const allowed = fun ? ["+", "−"] : ALL_OPS;
 
   for (let tries = 0; tries < 5000; tries++) {
     const numbers = Array.from(
@@ -54,38 +21,35 @@ function makePuzzle(level, fun) {
       () => 1 + Math.floor(Math.random() * 9)
     );
 
-    const signs = Array.from(
+    const ops = Array.from(
       { length: 4 },
-      () => allowed[Math.floor(Math.random() * allowed.length)]
+      () => {
+        const allowed = fun ? ["+", "−"] : ALL_OPS;
+        return allowed[Math.floor(Math.random() * allowed.length)];
+      }
     );
 
-    const tokens = [];
+    let result = numbers[0];
 
-    numbers.forEach((n, i) => {
-      tokens.push(n);
-      if (i < 4) tokens.push(signs[i]);
-    });
-
-    const target = calculate(tokens);
+    for (let i = 0; i < ops.length; i++) {
+      result = calculate(result, ops[i], numbers[i + 1]);
+      if (result === null) break;
+    }
 
     if (
-      Number.isInteger(target) &&
-      target > 0 &&
-      target <= cap
+      result !== null &&
+      Number.isInteger(result) &&
+      result > 0 &&
+      result <= cap
     ) {
-      return { numbers, target };
+      return { numbers, target: result };
     }
   }
 
-  if (fun) {
-    return { numbers: [1, 2, 3, 4, 5], target: 15 };
-  }
-
-  return level === 1
-    ? { numbers: [1, 2, 3, 4, 5], target: 15 }
-    : level === 2
-      ? { numbers: [2, 3, 4, 5, 6], target: 25 }
-      : { numbers: [2, 3, 4, 5, 6], target: 40 };
+  return {
+    numbers: [1, 2, 3, 4, 5],
+    target: 15
+  };
 }
 
 const WEDGES = [
@@ -101,84 +65,88 @@ export default function AdSumudi() {
   const [level, setLevel] = useState(1);
   const [fun, setFun] = useState(false);
   const [puzzle, setPuzzle] = useState(() => makePuzzle(1, false));
-  const [picked, setPicked] = useState([]);
-  const [signs, setSigns] = useState([]);
+  const [numbers, setNumbers] = useState(() => [...puzzle.numbers]);
+  const [firstPick, setFirstPick] = useState(null);
+  const [operation, setOperation] = useState(null);
   const [score, setScore] = useState(0);
   const [round, setRound] = useState(1);
   const [message, setMessage] = useState("");
   const [won, setWon] = useState(false);
 
-  const needNumber = picked.length === signs.length;
+  function startPuzzle(nextLevel, nextFun) {
+    const next = makePuzzle(nextLevel, nextFun);
 
-  const shownExpression = useMemo(() =>
-    picked.map((index, i) =>
-      String(puzzle.numbers[index]) +
-      (signs[i] ? " " + signs[i] + " " : "")
-    ).join(""),
-    [picked, signs, puzzle]
-  );
-
-  function newSettings(nextLevel, nextFun) {
     setLevel(nextLevel);
     setFun(nextFun);
-    setPuzzle(makePuzzle(nextLevel, nextFun));
-    setPicked([]);
-    setSigns([]);
+    setPuzzle(next);
+    setNumbers([...next.numbers]);
+    setFirstPick(null);
+    setOperation(null);
     setMessage("");
     setWon(false);
   }
 
   function pickNumber(index) {
-    if (
-      !needNumber ||
-      won ||
-      picked.includes(index) ||
-      picked.length === 5
-    ) return;
+    if (won || numbers[index] === null) return;
 
-    setPicked(old => [...old, index]);
-    setMessage("");
-  }
-
-  function pickSign(sign) {
-    if (needNumber || won || signs.length === 4) return;
-
-    setSigns(old => [...old, sign]);
-    setMessage("");
-  }
-
-  function check() {
-    if (picked.length !== 5 || signs.length !== 4) {
-      setMessage("Use all five numbers and four operations!");
+    if (firstPick === null) {
+      setFirstPick(index);
+      setMessage("");
       return;
     }
 
-    const tokens = [];
+    if (operation === null) {
+      setMessage("");
+      return;
+    }
 
-    picked.forEach((index, i) => {
-      tokens.push(puzzle.numbers[index]);
-      if (signs[i]) tokens.push(signs[i]);
+    if (index === firstPick) {
+      setMessage("");
+      return;
+    }
+
+    const a = numbers[firstPick];
+    const b = numbers[index];
+    const answer = calculate(a, operation, b);
+
+    if (answer === null) {
+      setMessage("");
+      return;
+    }
+
+    const rounded = Math.round(answer * 100) / 100;
+
+    const updatedNumbers = numbers.map((value, i) => {
+      if (i === firstPick) return null;
+      if (i === index) return rounded;
+      return value;
     });
 
-    const answer = calculate(tokens);
+    setNumbers(updatedNumbers);
+    setFirstPick(null);
+    setOperation(null);
+    setMessage("");
 
-    if (Math.abs(answer - puzzle.target) < 0.000001) {
+    if (Math.abs(rounded - puzzle.target) < 0.000001) {
       setScore(s => s + 1);
-      setMessage("🎉 Brilliant! You hit the target!");
       setWon(true);
-    } else {
-      setMessage(
-        "Your answer is " +
-        (Number.isInteger(answer) ? answer : answer.toFixed(2)) +
-        ". Try another combination!"
-      );
     }
   }
 
+  function pickSign(sign) {
+    if (firstPick === null || won) return;
+
+    setOperation(sign);
+    setMessage("");
+  }
+
   function next() {
-    setPuzzle(makePuzzle(level, fun));
-    setPicked([]);
-    setSigns([]);
+    const nextPuzzle = makePuzzle(level, fun);
+
+    setPuzzle(nextPuzzle);
+    setNumbers([...nextPuzzle.numbers]);
+    setFirstPick(null);
+    setOperation(null);
     setMessage("");
     setWon(false);
     setRound(r => r + 1);
@@ -186,207 +154,162 @@ export default function AdSumudi() {
 
   return (
     <div className="game-board adsumudi-game">
-
       <style>{`
-        .adsumudi-game { overflow:hidden; }
-
-        .adsumudi-toolbar {
-          display:flex;
-          flex-direction:column;
-          gap:16px;
+        .adsumudi-game {
+          overflow: hidden;
         }
 
-        .adsumudi-toolbar .game-stats {
-          margin-bottom:0;
+        .adsumudi-toolbar {
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
         }
 
         .adsumudi-settings {
-          display:flex;
-          align-items:end;
-          justify-content:center;
-          flex-wrap:wrap;
-          gap:12px;
+          display: flex;
+          align-items: end;
+          justify-content: center;
+          flex-wrap: wrap;
+          gap: 12px;
         }
 
         .adsumudi-settings label {
-          display:flex;
-          flex-direction:column;
-          gap:6px;
-          color:#94a3b8;
-          font-size:12px;
-          font-weight:800;
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          color: #94a3b8;
+          font-size: 12px;
+          font-weight: 800;
         }
 
         .adsumudi-settings select,
         .adsumudi-mode {
-          min-height:40px;
-          border:1px solid #38bdf855;
-          border-radius:9px;
-          padding:8px 12px;
-          background:#101a35;
-          color:#fff;
-          font:inherit;
+          min-height: 40px;
+          border: 1px solid #38bdf855;
+          border-radius: 9px;
+          padding: 8px 12px;
+          background: #101a35;
+          color: white;
+          font: inherit;
         }
 
         .adsumudi-mode {
-          cursor:pointer;
-          font-weight:800;
+          cursor: pointer;
+          font-weight: 800;
         }
 
         .adsumudi-mode.active {
-          background:#164e36;
-          border-color:#4ade80;
-          color:#bbf7d0;
+          background: #164e36;
+          border-color: #4ade80;
+          color: #bbf7d0;
         }
 
         .adsumudi-board-wrap {
-          width:min(100%,470px);
-          margin:14px auto 4px;
+          width: min(100%, 470px);
+          margin: 14px auto 4px;
         }
 
         .adsumudi-hexagon {
-          display:block;
-          width:100%;
-          height:auto;
-          overflow:visible;
+          display: block;
+          width: 100%;
+          height: auto;
         }
 
         .adsumudi-title {
-          fill:#fff;
-          text-anchor:middle;
-          font-family:Orbitron,sans-serif;
-          font-size:12px;
-          font-weight:900;
-          letter-spacing:1px;
+          fill: white;
+          text-anchor: middle;
+          font-family: Orbitron, sans-serif;
+          font-size: 12px;
+          font-weight: 900;
+          letter-spacing: 1px;
         }
 
         .adsumudi-level {
-          fill:#cbd5e1;
-          text-anchor:middle;
-          font-size:9px;
-          font-weight:800;
-          letter-spacing:1px;
+          fill: #cbd5e1;
+          text-anchor: middle;
+          font-size: 9px;
+          font-weight: 800;
         }
 
         .adsumudi-number {
-          fill:#09111f;
-          text-anchor:middle;
-          font-family:Orbitron,sans-serif;
-          font-size:29px;
-          font-weight:900;
+          fill: #09111f;
+          text-anchor: middle;
+          font-family: Orbitron, sans-serif;
+          font-size: 29px;
+          font-weight: 900;
+          cursor: pointer;
+          user-select: none;
         }
 
-        .adsumudi-number.used {
-          opacity:.3;
-          text-decoration:line-through;
+        .adsumudi-number.selected {
+          fill: #facc15;
+          stroke: white;
+          stroke-width: 1px;
+          paint-order: stroke;
         }
 
         .adsumudi-target-label {
-          fill:#94a3b8;
-          text-anchor:middle;
-          font-size:9px;
-          font-weight:900;
-          letter-spacing:1px;
+          fill: #94a3b8;
+          text-anchor: middle;
+          font-size: 9px;
+          font-weight: 900;
         }
 
         .adsumudi-target {
-          fill:#facc15;
-          text-anchor:middle;
-          font-family:Orbitron,sans-serif;
-          font-size:24px;
-          font-weight:900;
+          fill: #facc15;
+          text-anchor: middle;
+          font-family: Orbitron, sans-serif;
+          font-size: 24px;
+          font-weight: 900;
         }
 
         .adsumudi-instructions {
-          display:flex;
-          flex-direction:column;
-          align-items:center;
-          gap:5px;
-          text-align:center;
-          margin:12px 0;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 5px;
+          text-align: center;
+          margin: 12px 0;
         }
 
         .adsumudi-instructions strong {
-          color:#f8fafc;
-          font-family:Orbitron,sans-serif;
+          color: #f8fafc;
+          font-family: Orbitron, sans-serif;
         }
 
         .adsumudi-instructions span {
-          color:#94a3b8;
-          font-size:12px;
-        }
-
-        .adsumudi-expression {
-          min-height:52px;
-          display:flex;
-          align-items:center;
-          justify-content:center;
-          padding:12px;
-          margin:14px 0;
-          border:1px solid #38bdf855;
-          border-radius:12px;
-          background:#080d1c;
-          color:#facc15;
-          font-size:19px;
-          font-weight:900;
-          text-align:center;
-          overflow-wrap:anywhere;
-        }
-
-        .adsumudi-pick-row {
-          display:flex;
-          justify-content:center;
-          flex-wrap:wrap;
-          gap:10px;
-        }
-
-        .adsumudi-pick {
-          min-width:54px;
-          min-height:54px;
-          border:2px solid var(--tile-color);
-          border-radius:12px;
-          background:#172554;
-          color:#fff;
-          font-size:23px;
-          font-weight:900;
-          cursor:pointer;
-        }
-
-        .adsumudi-pick small {
-          display:block;
-          font-size:8px;
-          letter-spacing:1px;
-        }
-
-        .adsumudi-pick.picked {
-          opacity:.45;
-        }
-
-        .adsumudi-pick:disabled,
-        .adsumudi-operations button:disabled,
-        .adsumudi-game .game-actions button:disabled {
-          cursor:not-allowed;
-          opacity:.4;
+          color: #94a3b8;
+          font-size: 12px;
         }
 
         .adsumudi-operations {
-          display:flex;
-          justify-content:center;
-          gap:10px;
-          margin-top:15px;
+          display: flex;
+          justify-content: center;
+          gap: 10px;
+          margin-top: 15px;
         }
 
-        .adsumudi-operations .operator-button {
-          min-width:54px;
-          min-height:48px;
-          font-size:23px;
+        .adsumudi-operations button {
+          min-width: 54px;
+          min-height: 48px;
+          font-size: 23px;
         }
 
-        @media(max-width:520px) {
-          .adsumudi-game { padding:16px; }
-          .adsumudi-settings { align-items:stretch; }
-          .adsumudi-settings label,
-          .adsumudi-settings select { width:100%; }
+        .adsumudi-operations button:disabled {
+          opacity: .4;
+          cursor: not-allowed;
+        }
+
+        .adsumudi-game .game-actions {
+          display: flex;
+          justify-content: center;
+          gap: 10px;
+        }
+
+        @media(max-width: 520px) {
+          .adsumudi-game {
+            padding: 16px;
+          }
         }
       `}</style>
 
@@ -401,9 +324,7 @@ export default function AdSumudi() {
             Difficulty
             <select
               value={level}
-              onChange={e =>
-                newSettings(Number(e.target.value), fun)
-              }
+              onChange={e => startPuzzle(Number(e.target.value), fun)}
             >
               <option value="1">Level 1 · up to 15</option>
               <option value="2">Level 2 · up to 25</option>
@@ -413,7 +334,7 @@ export default function AdSumudi() {
 
           <button
             className={fun ? "adsumudi-mode active" : "adsumudi-mode"}
-            onClick={() => newSettings(level, !fun)}
+            onClick={() => startPuzzle(level, !fun)}
           >
             {fun ? "✓ Fun Mode" : "Fun Mode"}
           </button>
@@ -425,7 +346,7 @@ export default function AdSumudi() {
           className="adsumudi-hexagon"
           viewBox="0 0 320 320"
           role="img"
-          aria-label="Rotated Adsumudi hexagon"
+          aria-label="Adsumudi number hexagon"
         >
           <g transform="rotate(60 160 160)">
             {WEDGES.map((w, i) => (
@@ -452,17 +373,28 @@ export default function AdSumudi() {
                 key={i}
                 transform={`rotate(-60 ${w.x} ${w.y})`}
               >
-                <text
-                  x={w.x}
-                  y={w.y + 8}
-                  className={
-                    picked.includes(i)
-                      ? "adsumudi-number used"
-                      : "adsumudi-number"
-                  }
-                >
-                  {puzzle.numbers[i]}
-                </text>
+                {numbers[i] !== null && (
+                  <text
+                    x={w.x}
+                    y={w.y + 8}
+                    className={
+                      firstPick === i
+                        ? "adsumudi-number selected"
+                        : "adsumudi-number"
+                    }
+                    role="button"
+                    tabIndex="0"
+                    onClick={() => pickNumber(i)}
+                    onKeyDown={e => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        pickNumber(i);
+                      }
+                    }}
+                  >
+                    {numbers[i]}
+                  </text>
+                )}
               </g>
             ))}
           </g>
@@ -472,7 +404,7 @@ export default function AdSumudi() {
             cy="160"
             r="48"
             fill="#090d1c"
-            stroke="#fff"
+            stroke="white"
             strokeWidth="4"
           />
 
@@ -506,31 +438,8 @@ export default function AdSumudi() {
       <div className="adsumudi-instructions">
         <strong>Make the target!</strong>
         <span>
-          Use each of the five numbers once, with four operations between them.
+          Select a number, choose an operation, then select another number.
         </span>
-      </div>
-
-      <div className="adsumudi-expression" aria-live="polite">
-        {shownExpression || "Your calculation will appear here"}
-      </div>
-
-      <div className="adsumudi-pick-row">
-        {puzzle.numbers.map((n, i) => (
-          <button
-            key={i}
-            className={
-              picked.includes(i)
-                ? "adsumudi-pick picked"
-                : "adsumudi-pick"
-            }
-            style={{ "--tile-color": COLORS[i] }}
-            disabled={!needNumber || won || picked.includes(i)}
-            onClick={() => pickNumber(i)}
-          >
-            {n}
-            {picked.includes(i) && <small>USED</small>}
-          </button>
-        ))}
       </div>
 
       <div className="adsumudi-operations">
@@ -538,8 +447,14 @@ export default function AdSumudi() {
           <button
             key={op}
             className="operator-button"
-            disabled={needNumber || won || signs.length === 4}
+            disabled={firstPick === null || won}
+            aria-pressed={operation === op}
             onClick={() => pickSign(op)}
+            style={
+              operation === op
+                ? { outline: "3px solid #facc15" }
+                : undefined
+            }
           >
             {op}
           </button>
@@ -551,28 +466,14 @@ export default function AdSumudi() {
           className="secondary-button"
           disabled={won}
           onClick={() => {
-            setPicked([]);
-            setSigns([]);
+            setFirstPick(null);
+            setOperation(null);
             setMessage("");
           }}
         >
-          Clear
-        </button>
-
-        <button
-          className="primary-button"
-          disabled={won}
-          onClick={check}
-        >
-          Check Answer
+          Clear Selection
         </button>
       </div>
-
-      {message && (
-        <p className="game-message" role="status">
-          {message}
-        </p>
-      )}
 
       {won && (
         <button
@@ -586,7 +487,7 @@ export default function AdSumudi() {
       <p className="game-hint">
         {fun
           ? "Fun Mode uses addition and subtraction only."
-          : "Use +, −, × and ÷. Multiplication and division are calculated first."}
+          : "Use +, −, × and ÷. Each operation happens immediately."}
       </p>
     </div>
   );
