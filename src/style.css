@@ -598,3 +598,35 @@ footer {
     grid-template-columns: 1fr;
   }
 }
+
+/* Additional playable MathSprint games */
+.extra-game { max-width: 760px; margin: 30px auto; }
+.extra-game > p { color: #cbd5e1; line-height: 1.6; }
+.equation-slots { display:flex; justify-content:center; align-items:center; gap:12px; margin:28px 0; flex-wrap:wrap; }
+.equation-slot { width:76px; height:76px; display:grid; place-items:center; border:2px dashed #64748b; border-radius:16px; background:#0b1228; color:#fff; font-size:2rem; font-weight:800; }
+.operator-button { width:48px; height:48px; border-radius:12px; border:1px solid #a78bfa; background:#30205c; color:white; font-size:1.5rem; cursor:pointer; }
+.choice-row { display:flex; justify-content:center; gap:12px; flex-wrap:wrap; margin:18px 0; }
+.choice-button { min-width:64px; min-height:56px; border:1px solid #64748b; border-radius:14px; background:#172448; color:white; font-size:1.25rem; font-weight:800; cursor:pointer; }
+.choice-button:hover:not(:disabled) { border-color:#38bdf8; transform:translateY(-2px); }
+.choice-button:disabled { opacity:.35; cursor:not-allowed; }
+.extra-game .game-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; margin:22px 0; }
+.extra-game .game-actions button, .extra-game > button { border:0; border-radius:10px; padding:12px 17px; background:#2563eb; color:white; font-weight:700; cursor:pointer; }
+.extra-game .game-actions button:nth-child(2) { background:#475569; }
+.extra-game .game-message { min-height:28px; color:#facc15; font-weight:700; }
+.tower-wrap { display:flex; align-items:center; justify-content:center; gap:24px; margin:22px 0; flex-wrap:wrap; }
+.tower { width:220px; padding:12px; border:2px solid #64748b; border-radius:14px 14px 8px 8px; background:linear-gradient(#26385f,#111a36); }
+.tower-top { text-align:center; font-size:2rem; padding:8px; }
+.tower-floor { min-height:25px; margin:4px 0; padding:5px 10px; display:flex; justify-content:space-between; border-radius:5px; background:#334155; color:#cbd5e1; font-size:.85rem; }
+.tower-floor.reached { background:#166534; color:#dcfce7; }
+.tower-floor b { color:#facc15; }
+.tower-stats { display:grid; gap:14px; color:#f8fafc; font-size:1.1rem; }
+.question-card { margin:20px auto; padding:22px; max-width:520px; border:1px solid #475569; border-radius:16px; background:#0c1530; }
+.question-card small { color:#94a3b8; letter-spacing:.12em; font-weight:800; }
+.question-card h3 { color:#fff; font-size:2rem; margin:12px 0; }
+.speed-timer { height:10px; background:#334155; border-radius:20px; overflow:hidden; margin:20px 0; }
+.speed-timer > div { height:100%; background:linear-gradient(90deg,#22c55e,#facc15,#fb7185); transition:width .3s linear; }
+.answer-form { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; }
+.answer-form input { width:160px; padding:12px; border-radius:10px; border:1px solid #64748b; background:#111c38; color:white; font-size:1.2rem; }
+.answer-form button { border:0; border-radius:10px; padding:12px 18px; background:#ea580c; color:white; font-weight:800; cursor:pointer; }
+.answer-form button:disabled { opacity:.45; cursor:not-allowed; }
+@media (max-width:520px) { .equation-slot { width:58px;height:58px;font-size:1.5rem; } .extra-game { padding:22px 14px; } }

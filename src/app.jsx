@@ -2,6 +2,9 @@ import React, { useState } from "react";
 import AdSumudi from "./games/AdSumudi";
 import NumberBlitz from "./games/NumberBlitz";
 import FractionFrenzy from "./games/FractionFrenzy";
+import EquationBuilder from "./games/EquationBuilder";
+import MathTower from "./games/MathTower";
+import SpeedRound from "./games/SpeedRound";
 import Classroom from "./Classroom";
 
 const games = [
@@ -31,21 +34,21 @@ const games = [
     description: "Build equations and solve challenges!",
     icon: "🧩",
     color: "#a78bfa",
-    status: "Coming Soon",
+    status: "Ready",
   },
   {
     name: "Math Tower",
     description: "Climb the tower by answering correctly!",
     icon: "🏰",
     color: "#4ade80",
-    status: "Coming Soon",
+    status: "Ready",
   },
   {
     name: "Speed Round",
     description: "Test your mental math speed!",
     icon: "🏁",
     color: "#fb923c",
-    status: "Coming Soon",
+    status: "Ready",
   },
 ];
 
@@ -73,6 +76,12 @@ export default function App() {
         return <NumberBlitz />;
       case "Fraction Frenzy":
         return <FractionFrenzy />;
+      case "Equation Builder":
+        return <EquationBuilder />;
+      case "Math Tower":
+        return <MathTower />;
+      case "Speed Round":
+        return <SpeedRound />;
       default:
         return null;
     }
@@ -129,22 +138,13 @@ export default function App() {
                   <button
                     className="game-card"
                     key={game.name}
-                    onClick={() => {
-                      if (game.status === "Ready") {
-                        setSelectedGame(game.name);
-                      }
-                    }}
-                    disabled={game.status !== "Ready"}
+                    onClick={() => setSelectedGame(game.name)}
                     style={{ "--game-color": game.color }}
                   >
                     <div className="game-icon">{game.icon}</div>
                     <h3>{game.name}</h3>
                     <p>{game.description}</p>
-                    <span className="game-status">
-                      {game.status === "Ready"
-                        ? "▶ PLAY NOW"
-                        : "COMING SOON"}
-                    </span>
+                    <span className="game-status">▶ PLAY NOW</span>
                   </button>
                 ))}
               </div>
