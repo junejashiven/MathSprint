@@ -1,4 +1,4 @@
-﻿
+
 import { put, get, list } from "@vercel/blob";
 import bcrypt from "bcryptjs";
 import crypto from "node:crypto";
@@ -350,7 +350,17 @@ async function generateQuestions(prompt, count) {
   );
 
   if (!response.ok) {
-    throw new Error("Gemini could not generate the assignment.");
+    const errorDetails = await response.text();
+
+    console.error(
+      "Gemini API error:",
+      response.status,
+      errorDetails
+    );
+
+    throw new Error(
+      "Gemini request failed with HTTP " + response.status
+    );
   }
 
   const data = await response.json();
@@ -363,7 +373,6 @@ async function generateQuestions(prompt, count) {
 
   return questions.slice(0, 30);
 }
-
 async function markSubmission(submission) {
   if (!GEMINI_KEY) {
     return {
