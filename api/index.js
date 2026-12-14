@@ -319,7 +319,7 @@ async function generateQuestions(prompt, count) {
 
   const response = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/" +
-      (process.env.GEMINI_MODEL || "gemini-2.5-flash") +
+      (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite") +
       ":generateContent?key=" +
       encodeURIComponent(GEMINI_KEY),
     {
@@ -391,7 +391,7 @@ async function markSubmission(submission) {
 
   const response = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/" +
-      (process.env.GEMINI_MODEL || "gemini-2.5-flash") +
+      (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite") +
       ":generateContent?key=" +
       encodeURIComponent(GEMINI_KEY),
     {
