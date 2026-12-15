@@ -1,0 +1,96 @@
+:root {
+  --bg: #0b0f1a;
+  --panel: #121826;
+  --cyan: #22d3ee;
+  --yellow: #facc15;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: Inter, system-ui, sans-serif;
+  background: radial-gradient(ellipse at top, #151b2d 0%, var(--bg) 60%);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+.app-shell { min-height: 100vh; display: flex; flex-direction: column; }
+
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 20px; background: rgba(0,0,0,0.4); border-bottom: 1px solid #1e293b;
+  position: sticky; top: 0; z-index: 20;
+}
+
+.brand { font-weight: 800; letter-spacing: 0.04em; color: var(--cyan); font-size: 1.15rem; }
+.stats { display: flex; gap: 12px; align-items: center; font-size: 0.9rem; color: var(--muted); }
+
+.btn {
+  border: none; border-radius: 10px; padding: 8px 14px; font-weight: 600; cursor: pointer;
+  background: #1e293b; color: var(--text); transition: 0.15s;
+}
+.btn:hover { filter: brightness(1.15); }
+.btn.primary { background: linear-gradient(135deg, var(--cyan), #0ea5e9); color: #0b1220; }
+.btn.secondary { background: linear-gradient(135deg, var(--yellow), #eab308); color: #0b1220; }
+.btn.ghost { background: transparent; border: 1px solid #334155; }
+
+.home { padding: 32px 20px; max-width: 1100px; margin: 0 auto; text-align: center; }
+.title { font-size: 2.4rem; margin-bottom: 6px; background: linear-gradient(90deg, var(--cyan), var(--yellow)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.subtitle { color: var(--muted); margin-bottom: 28px; }
+
+.game-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px;
+}
+.game-card {
+  background: var(--panel); border: 1px solid #1e293b; border-radius: var(--radius);
+  padding: 20px 14px; display: flex; flex-direction: column; gap: 8px; align-items: center;
+  cursor: pointer; transition: 0.2s; color: var(--text);
+}
+.game-card:hover { border-color: var(--accent, var(--cyan)); transform: translateY(-3px); box-shadow: 0 8px 24px rgba(34,211,238,0.15); }
+.game-icon { font-size: 2rem; }
+.game-name { font-weight: 700; }
+.game-desc { font-size: 0.8rem; color: var(--muted); }
+
+.dashboard { padding: 24px 20px; max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+.panel {
+  background: var(--panel); border: 1px solid #1e293b; border-radius: var(--radius); padding: 18px 20px;
+}
+.panel h2, .panel h3 { margin-bottom: 12px; color: var(--cyan); }
+.row { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+textarea {
+  width: 100%; background: #0f172a; border: 1px solid #334155; border-radius: 10px;
+  color: var(--text); padding: 12px; resize: vertical; font-family: inherit;
+}
+.q-list { margin-top: 12px; padding-left: 20px; color: var(--muted); }
+.assignment-card {
+  background: #0f172a; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.muted { color: var(--muted); font-size: 0.9rem; }
+
+.tabs { display: flex; gap: 8px; }
+.tabs button { padding: 8px 16px; border-radius: 999px; border: 1px solid #334155; background: transparent; color: var(--muted); cursor: pointer; }
+.tabs button.active { background: var(--cyan); color: #0b1220; border-color: var(--cyan); font-weight: 700; }
+
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; }
+.shop-card {
+  background: var(--panel); border: 1px solid #1e293b; border-radius: var(--radius); padding: 16px; text-align: center;
+}
+.shop-name { font-weight: 700; margin-bottom: 4px; }
+.shop-type { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; }
+.shop-cost { margin: 10px 0; color: var(--yellow); font-weight: 700; }
+
+.game-area { flex: 1; padding: 16px; }
+.toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  background: #0f172a; border: 1px solid var(--cyan); padding: 10px 18px; border-radius: 999px;
+  box-shadow: 0 0 20px rgba(34,211,238,0.3);
+}
+
+@media (max-width: 600px) {
+  .title { font-size: 1.8rem; }
+  .stats { gap: 8px; font-size: 0.8rem; }
+}
