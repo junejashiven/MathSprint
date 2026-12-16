@@ -44,6 +44,10 @@ export default function Classroom({ initialRole = "student" }) {
     try { return JSON.parse(localStorage.getItem("ms_finished") || "[]"); } catch { return []; }
   });
   const [showLeaderboard, setShowLeaderboard] = useState(true);
+  const [rosterStudents, setRosterStudents] = useState([]);
+  const [rosterClass, setRosterClass] = useState(null);
+  const [pickedStudent, setPickedStudent] = useState(null);
+  const [newStudentName, setNewStudentName] = useState("");
 
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -118,6 +122,62 @@ export default function Classroom({ initialRole = "student" }) {
 
       setUser(result.user);
       setMessage("Welcome to MathSprint!");
+    });
+  }
+
+  async function deleteClass(cls) {
+    if (!confirm("Delete classroom " + (cls.name || "") + "?")) return;
+    await run(async () => {
+      await api("classes", {
+        method: "DELETE",
+        body: JSON.stringify({ classId: cls.id }),
+      });
+      setMessage("Classroom deleted.");
+    });
+  }
+
+  async function addStudentSlot(cls) {
+    if (!newStudentName.trim()) {
+      setMessage("Enter a student name.");
+      return;
+    }
+    await run(async () => {
+      await api("student-slot", {
+        method: "POST",
+        body: JSON.stringify({ classId: cls.id, name: newStudentName.trim() }),
+      });
+      setNewStudentName("");
+      setMessage("Student profile added. They can join with the class code and pick their name.");
+    });
+  }
+
+  async function loadRoster() {
+    await run(async () => {
+      const data = await api("roster", {
+        method: "POST",
+        body: JSON.stringify({ classCode }),
+      });
+      setRosterClass(data.class);
+      setRosterStudents(data.students || []);
+      setMode("roster");
+      setMessage("");
+    });
+  }
+
+  async function studentLoginSubmit(e) {
+    e.preventDefault();
+    if (!pickedStudent) return;
+    await run(async () => {
+      const result = await api("student-login", {
+        method: "POST",
+        body: JSON.stringify({
+          studentId: pickedStudent.id,
+          password,
+        }),
+      });
+      setUser(result.user);
+      setMode("login");
+      setMessage("Welcome, " + result.user.name + "!");
     });
   }
 
@@ -249,103 +309,102 @@ export default function Classroom({ initialRole = "student" }) {
       <section className="classroom">
         <h1>🧮 MathSprint Classroom</h1>
 
-        <h2>
-          {mode === "register" ? "Create your account" : "Sign in"}
-        </h2>
+        <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
+          <button className={role === "teacher" ? "primary-button" : "secondary-button"} onClick={() => { setRole("teacher"); setMode("login"); setRosterStudents([]); setPickedStudent(null); }}>Teacher</button>
+          <button className={role === "student" ? "primary-button" : "secondary-button"} onClick={() => { setRole("student"); setMode("student-code"); setRosterStudents([]); setPickedStudent(null); }}>Student</button>
+        </div>
 
-        <form onSubmit={submitAuth}>
-          {mode === "register" && (
-            <>
-              <input
-                className="answer-input"
-                placeholder="Your name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-
-              <p>
-                <select
-                  className="answer-input"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                >
-                  <option value="student">Student</option>
-                  <option value="teacher">Teacher</option>
-                </select>
-              </p>
-
-              {role === "student" && (
-                <input
-                  className="answer-input"
-                  placeholder="Class code"
-                  value={classCode}
-                  onChange={(e) =>
-                    setClassCode(e.target.value.toUpperCase())
-                  }
-                  required
-                />
+        {role === "teacher" && (
+          <>
+            <h2>{mode === "register" ? "Teacher register" : "Teacher sign in"}</h2>
+            <form onSubmit={submitAuth}>
+              {mode === "register" && (
+                <input className="answer-input" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} required />
               )}
-            </>
-          )}
+              <p>
+                <input className="answer-input" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              </p>
+              <p>
+                <input className="answer-input" type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              </p>
+              <button className="primary-button" type="submit" disabled={busy}>{busy ? "Please wait…" : (mode === "register" ? "Create teacher account" : "Sign in")}</button>
+            </form>
+            <p>
+              <button className="secondary-button" onClick={() => setMode(mode === "register" ? "login" : "register")}>
+                {mode === "register" ? "Have an account? Sign in" : "New teacher? Register"}
+              </button>
+            </p>
+            <p style={{ marginTop: 12 }}>
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={async () => {
+                  try {
+                    if (!window.google || !window.google.accounts) {
+                      setMessage("Add Google Identity script + GOOGLE_CLIENT_ID in Vercel to enable Google sign-in. Email/password still works.");
+                      return;
+                    }
+                    setMessage("Complete Google sign-in in the popup…");
+                  } catch (e) {
+                    setMessage(e.message || "Google sign-in unavailable");
+                  }
+                }}
+              >
+                🔐 Sign in with Google
+              </button>
+            </p>
+            <p className="game-hint">Teachers can use email/password or Google (when configured).</p>
+          </>
+        )}
 
-          <p>
-            <input
-              className="answer-input"
-              type="email"
-              placeholder="Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </p>
+        {role === "student" && mode === "student-code" && (
+          <>
+            <h2>Student join</h2>
+            <p className="game-hint">No Gmail needed. Enter the class code from your teacher.</p>
+            <input className="answer-input" placeholder="Class code" value={classCode} onChange={(e) => setClassCode(e.target.value.toUpperCase())} />
+            <p>
+              <button className="primary-button" disabled={busy || !classCode.trim()} onClick={loadRoster}>Continue</button>
+            </p>
+          </>
+        )}
 
-          <p>
-            <input
-              className="answer-input"
-              type="password"
-              placeholder="Password (at least 8 characters)"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              minLength="8"
-              required
-            />
-          </p>
+        {role === "student" && mode === "roster" && !pickedStudent && (
+          <>
+            <h2>{rosterClass?.name || "Your class"}</h2>
+            <p className="game-hint">Code {rosterClass?.code}. Click your name.</p>
+            {rosterStudents.length === 0 && <p>No students in this class yet. Ask your teacher to add your name.</p>}
+            <div style={{ display: "grid", gap: 8 }}>
+              {rosterStudents.map((s) => (
+                <button key={s.id} className="secondary-button" style={{ textAlign: "left" }} onClick={() => { setPickedStudent(s); setPassword(""); }}>
+                  {s.name} {s.needsPassword ? "(new — create password)" : ""}
+                </button>
+              ))}
+            </div>
+            <p style={{ marginTop: 12 }}>
+              <button className="secondary-button" onClick={() => { setMode("student-code"); setRosterStudents([]); }}>← Different code</button>
+            </p>
+          </>
+        )}
 
-          <button
-            className="primary-button"
-            disabled={busy}
-          >
-            {busy
-              ? "Please wait..."
-              : mode === "register"
-                ? "Create account"
-                : "Sign in"}
-          </button>
-        </form>
-
-        <p>
-          <button
-            className="secondary-button"
-            onClick={() =>
-              setMode(mode === "login" ? "register" : "login")
-            }
-          >
-            {mode === "login"
-              ? "Create an account"
-              : "Already have an account? Sign in"}
-          </button>
-        </p>
+        {role === "student" && pickedStudent && (
+          <>
+            <h2>{pickedStudent.needsPassword ? "Create your password" : "Welcome back, " + pickedStudent.name}</h2>
+            <p className="game-hint">{pickedStudent.needsPassword ? "Choose a password for your account (min 4 characters)." : "Enter your password."}</p>
+            <form onSubmit={studentLoginSubmit}>
+              <input className="answer-input" type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={4} />
+              <p>
+                <button className="primary-button" type="submit" disabled={busy}>{busy ? "…" : (pickedStudent.needsPassword ? "Create password & enter" : "Sign in")}</button>
+              </p>
+            </form>
+            <button className="secondary-button" onClick={() => setPickedStudent(null)}>← Other name</button>
+          </>
+        )}
 
         {message && <p className="game-message">{message}</p>}
-
-        <p className="game-hint">
-          Teacher Google sign-in can be added through Google Identity
-          Services using your configured client ID.
-        </p>
       </section>
     );
   }
+
 
   return (
     <section className="classroom">
@@ -464,6 +523,25 @@ export default function Classroom({ initialRole = "student" }) {
                 {" · "}
                 Assignments: {(assignments.filter(a => a.classId === cls.id) || []).length}
               </p>
+
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+                <button className="secondary-button" onClick={() => deleteClass(cls)} disabled={busy}>Delete classroom</button>
+              </div>
+
+              <h4>Add student profile (no Gmail)</h4>
+              <p className="game-hint">Add each child's name. They join with the class code and pick their name.</p>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+                <input
+                  className="answer-input"
+                  placeholder="Student name"
+                  value={newStudentName}
+                  onChange={(e) => setNewStudentName(e.target.value)}
+                  style={{ flex: 1, minWidth: 160 }}
+                />
+                <button className="primary-button" disabled={busy || !newStudentName.trim()} onClick={() => addStudentSlot(cls)}>
+                  Add student
+                </button>
+              </div>
 
               <h3>Create a Gemini assignment for this class</h3>
 

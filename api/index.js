@@ -275,7 +275,7 @@ async function createUser({ name, email, password, role, teacherId }) {
 async function ownClass(user, classId) {
   const item = await read("classes/" + classId + ".json");
 
-  if (!item) return null;
+  if (!item || item.deleted) return null;
 
   if (user.role === "teacher" && item.teacherId !== user.id) {
     return null;
@@ -871,13 +871,43 @@ async function handle(req, res) {
     return json(res, 201, { class: cls });
   }
 
+
+  if (method === "DELETE" && route === "classes") {
+    if (user.role !== "teacher") {
+      return json(res, 403, { error: "Teachers only." });
+    }
+    const b = await body(req);
+    const cls = await ownClass(user, b.classId || b.id);
+    if (!cls) {
+      return json(res, 404, { error: "Class not found." });
+    }
+    // Soft-delete by renaming path - Blob has no delete in all plans; overwrite with deleted flag
+    cls.deleted = true;
+    cls.deletedAt = new Date().toISOString();
+    await save("classes/" + cls.id + ".json", cls);
+    return json(res, 200, { ok: true, class: cls });
+  }
+
   if (method === "GET" && route === "classes") {
     const classes = await records("classes/");
 
     const mine =
       user.role === "teacher"
-        ? classes.filter((c) => c.teacherId === user.id)
-        : classes.filter((c) => c.teacherId === user.teacherId);
+        ? classes.filter((c) => c.teacherId === user.id && !c.deleted)
+        : classes.filter((c) => c.teacherId === user.teacherId && !c.deleted);
+
+    // Attach student counts for teachers
+    if (user.role === "teacher") {
+      for (const cls of mine) {
+        try {
+          const mem = await records("memberships/" + cls.id + "/");
+          cls.studentCount = mem.length;
+          cls.students = mem;
+        } catch {
+          cls.studentCount = 0;
+        }
+      }
+    }
 
     return json(res, 200, { classes: mine });
   }
@@ -1005,9 +1035,21 @@ async function handle(req, res) {
             .map((c) => c.id);
 
     const all = await records("assignments/");
+    const filtered = all.filter((a) => allowed.includes(a.classId));
+
+    // Attach marked results so teachers see submissions
+    let results = [];
+    try {
+      results = await records("results/");
+    } catch {}
+
+    const withSubs = filtered.map((a) => {
+      const submissions = results.filter((r) => r.assignmentId === a.id);
+      return { ...a, submissions };
+    });
 
     return json(res, 200, {
-      assignments: all.filter((a) => allowed.includes(a.classId)),
+      assignments: withSubs,
     });
   }
 
@@ -1167,6 +1209,115 @@ async function handle(req, res) {
 
     return json(res, 200, { results: visible });
   }
+
+
+  // Teacher creates a student seat (name only, no Gmail)
+  if (method === "POST" && route === "student-slot") {
+    if (user.role !== "teacher") {
+      return json(res, 403, { error: "Teachers only." });
+    }
+    const b = await body(req);
+    const cls = await ownClass(user, b.classId);
+    if (!cls || cls.deleted) {
+      return json(res, 404, { error: "Class not found." });
+    }
+    const name = String(b.name || "").trim().slice(0, 100);
+    if (!name) {
+      return json(res, 400, { error: "Enter the student's name." });
+    }
+    const id = randomId();
+    const syntheticEmail = id + "@students.mathsprint.local";
+    const student = {
+      id,
+      name,
+      email: syntheticEmail,
+      role: "student",
+      teacherId: user.id,
+      passwordHash: null,
+      needsPassword: true,
+      classId: cls.id,
+      createdAt: new Date().toISOString(),
+    };
+    await save("users/" + id + ".json", student);
+    // also index by synthetic email hash for compatibility
+    await save("users/" + hash(syntheticEmail) + ".json", student);
+    await save("memberships/" + cls.id + "/" + id + ".json", {
+      classId: cls.id,
+      studentId: id,
+      name,
+      joinedAt: new Date().toISOString(),
+    });
+    return json(res, 201, {
+      student: { id, name, classId: cls.id, needsPassword: true },
+    });
+  }
+
+  // Public-ish: list student names for a class code (for picker)
+  if (method === "POST" && route === "roster") {
+    const b = await body(req);
+    const code = String(b.classCode || "").toUpperCase().trim();
+    const classes = await records("classes/");
+    const cls = classes.find((c) => c.code === code && !c.deleted);
+    if (!cls) {
+      return json(res, 404, { error: "That class code is not valid." });
+    }
+    const mem = await records("memberships/" + cls.id + "/");
+    const students = [];
+    for (const m of mem) {
+      const u = (await read("users/" + m.studentId + ".json")) || {};
+      students.push({
+        id: m.studentId,
+        name: m.name || u.name || "Student",
+        needsPassword: !u.passwordHash,
+      });
+    }
+    students.sort((a, b) => a.name.localeCompare(b.name));
+    return json(res, 200, {
+      class: { id: cls.id, name: cls.name, code: cls.code, grade: cls.grade },
+      students,
+    });
+  }
+
+  // Student claims seat: pick name + set/login password (no email)
+  if (method === "POST" && route === "student-login") {
+    const b = await body(req);
+    const studentId = String(b.studentId || "");
+    const password = String(b.password || "");
+    if (!studentId || password.length < 4) {
+      return json(res, 400, {
+        error: "Choose your name and enter a password (at least 4 characters).",
+      });
+    }
+    const student = await read("users/" + studentId + ".json");
+    if (!student || student.role !== "student") {
+      return json(res, 404, { error: "Student not found." });
+    }
+    if (!student.passwordHash) {
+      // first time — create password
+      student.passwordHash = await bcrypt.hash(password, 10);
+      student.needsPassword = false;
+      await save("users/" + studentId + ".json", student);
+      if (student.email) {
+        await save("users/" + hash(student.email) + ".json", student);
+      }
+    } else {
+      const ok = await bcrypt.compare(password, student.passwordHash);
+      if (!ok) {
+        return json(res, 401, { error: "Incorrect password." });
+      }
+    }
+    setSession(res, student);
+    return json(res, 200, {
+      user: {
+        id: student.id,
+        name: student.name,
+        role: "student",
+        teacherId: student.teacherId,
+        classId: student.classId,
+      },
+    });
+  }
+
 
   if (method === "GET" && route === "students") {
     if (user.role !== "teacher") {
