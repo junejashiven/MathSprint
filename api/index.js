@@ -312,7 +312,7 @@ function validArcadeTicket(req, user, settings) {
   );
 }
 
-async function generateQuestions(prompt, count) {
+async function generateQuestions(prompt, count, grade = 5) {
   if (!GEMINI_KEY) {
     throw new Error("GEMINI_API_KEY is not configured.");
   }
@@ -333,11 +333,13 @@ async function generateQuestions(prompt, count) {
                 text:
                   "Create " +
                   count +
-                  " age-appropriate mathematics questions. " +
-                  "Topic and instructions: " +
+                  " mathematics questions for Grade " + grade + ". " +
+                  gradeGuardrails(grade) +
+                  " Topic and instructions: " +
                   prompt +
                   ". Return ONLY valid JSON array. Each item must have " +
-                  "question, answer, and explanation fields. Do not use markdown.",
+                  "question, answer, and explanation fields. Do not use markdown. " +
+                  "Never include non-math or inappropriate content.",
               },
             ],
           },
@@ -373,6 +375,24 @@ async function generateQuestions(prompt, count) {
 
   return questions.slice(0, 30);
 }
+
+function gradeGuardrails(grade) {
+  const g = Number(grade) || 5;
+  if (g <= 2) {
+    return "Use only addition and subtraction with numbers up to 20. No multiplication, division, fractions, algebra, or advanced topics. Simple age-appropriate language for early primary students.";
+  }
+  if (g <= 4) {
+    return "Use addition, subtraction, multiplication and basic division with whole numbers appropriate for upper primary. No algebra, calculus, or advanced fractions beyond basics. Age-appropriate language.";
+  }
+  if (g <= 6) {
+    return "Upper primary / early middle school maths only. Fractions, decimals, percentages, basic geometry OK. No calculus, trigonometry identities, or advanced algebra.";
+  }
+  if (g <= 8) {
+    return "Middle school maths. Algebra basics, ratios, geometry OK. No calculus or university-level topics.";
+  }
+  return "High school maths allowed as requested, but still clear and classroom-safe. Avoid inappropriate non-math content.";
+}
+
 async function markSubmission(submission) {
   if (!GEMINI_KEY) {
     return {
@@ -403,9 +423,13 @@ async function markSubmission(submission) {
             parts: [
               {
                 text:
-                  "Mark this student's mathematics work. Be fair. " +
-                  "Return JSON with score, total, feedback, and questionResults. " +
-                  "Assignment: " +
+                  "You are a maths teacher. Mark this student's work fairly. " +
+                  gradeGuardrails(assignment.grade) + " " +
+                  "Return ONLY JSON with keys: score (number correct), total (number of questions), " +
+                  "percent (0-100), feedback (short overall comment), " +
+                  "questionResults (array of {correct: boolean, explanation: string}). " +
+                  "For each question give a brief explanation of the right answer. " +
+                  "Assignment questions: " +
                   JSON.stringify(assignment.questions) +
                   " Student answers: " +
                   JSON.stringify(submission.answers),
@@ -837,6 +861,7 @@ async function handle(req, res) {
       id: randomId(),
       teacherId: user.id,
       name: String(b.name || "My classroom").slice(0, 100),
+      grade: Number(b.grade) || 5,
       code: crypto.randomBytes(4).toString("hex").toUpperCase(),
       createdAt: new Date().toISOString(),
     };
@@ -938,7 +963,8 @@ async function handle(req, res) {
     if (b.generateWithAI) {
       questions = await generateQuestions(
         String(b.prompt || "General mathematics"),
-        Math.min(30, Math.max(1, Number(b.count) || 10))
+        Math.min(30, Math.max(1, Number(b.count) || 10)),
+        Number(b.grade || cls.grade || 5)
       );
     }
 
@@ -953,6 +979,7 @@ async function handle(req, res) {
       classId: cls.id,
       teacherId: user.id,
       title: String(b.title || "Math assignment").slice(0, 150),
+      grade: Number(b.grade || cls.grade || 5),
       questions: questions.slice(0, 30),
       createdAt: new Date().toISOString(),
     };
@@ -1074,12 +1101,39 @@ async function handle(req, res) {
 
     try {
       const result = await markSubmission(submission);
-      const marked = { ...submission, ...result };
+      const percent = Number(result.percent);
+      const safePercent = Number.isFinite(percent)
+        ? percent
+        : Math.round(((Number(result.score) || 0) / Math.max(1, Number(result.total) || 1)) * 100);
+
+      const marked = {
+        ...submission,
+        ...result,
+        percent: safePercent,
+        studentName: user.name || user.email || "Student",
+      };
 
       await save(
         "results/" + submissionId + ".json",
         marked
       );
+
+      // Award XP + coins based on performance (never spent XP)
+      try {
+        const userPath = "users/" + user.id + ".json";
+        const fullUser = (await read(userPath)) || { id: user.id };
+        const earnedXp = Math.max(5, Math.round(safePercent / 5)); // 5–20 XP
+        const earnedCoins = Math.max(2, Math.round(safePercent / 10)); // 2–10 coins
+        fullUser.xp = (Number(fullUser.xp) || 0) + earnedXp;
+        fullUser.coins = (Number(fullUser.coins) || 0) + earnedCoins;
+        fullUser.level = Math.floor((fullUser.xp || 0) / 100) + 1;
+        fullUser.stats = fullUser.stats || {};
+        fullUser.stats.assignmentsCompleted = (fullUser.stats.assignmentsCompleted || 0) + 1;
+        await save(userPath, fullUser);
+        marked.rewards = { xp: earnedXp, coins: earnedCoins, totalXp: fullUser.xp, totalCoins: fullUser.coins, level: fullUser.level };
+      } catch (e) {
+        // non-fatal
+      }
 
       return json(res, 201, {
         submission: marked,

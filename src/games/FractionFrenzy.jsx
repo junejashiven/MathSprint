@@ -1,5 +1,7 @@
 
 import React, { useState } from "react";
+import { getAdaptiveLevel, recordAdaptiveResult } from "../lib/adaptive";
+import { saveHighScore } from "../lib/highscores";
 
 function gcd(a, b) {
   return b === 0 ? a : gcd(b, a % b);
@@ -71,7 +73,7 @@ function makeQuestion() {
   };
 }
 
-export default function FractionFrenzy() {
+export default function FractionFrenzy({ onReward } = {}) {
   const [question, setQuestion] = useState(makeQuestion);
   const [selected, setSelected] = useState(null);
   const [score, setScore] = useState(0);
@@ -86,7 +88,7 @@ export default function FractionFrenzy() {
     setAnswered(value => value + 1);
 
     if (choice === question.correct) {
-      setScore(value => value + 1);
+      setScore(value => { const n = value + 1; if (onReward) onReward(4, 2); recordAdaptiveResult("fraction", true); saveHighScore("Fraction Frenzy", n); return n; });
       setStreak(value => value + 1);
       setFeedback("🎉 Correct! Excellent work!");
     } else {

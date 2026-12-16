@@ -1,5 +1,7 @@
 
 import React, { useState } from "react";
+import { getAdaptiveLevel, recordAdaptiveResult } from "../lib/adaptive";
+import { saveHighScore } from "../lib/highscores";
 
 const COLORS = ["#38bdf8", "#a78bfa", "#fb7185", "#4ade80", "#facc15"];
 const ALL_OPS = ["+", "−", "×", "÷"];
@@ -61,7 +63,7 @@ const WEDGES = [
   { p: "38,88 160,18 160,160", x: 113, y: 83, color: COLORS[4] }
 ];
 
-export default function AdSumudi() {
+export default function AdSumudi({ onReward } = {}) {
   const [level, setLevel] = useState(1);
   const [fun, setFun] = useState(false);
   const [puzzle, setPuzzle] = useState(() => makePuzzle(1, false));
@@ -128,7 +130,7 @@ export default function AdSumudi() {
     setMessage("");
 
     if (Math.abs(rounded - puzzle.target) < 0.000001) {
-      setScore(s => s + 1);
+      setScore(s => { const n = s + 1; if (onReward) onReward(5, 2); recordAdaptiveResult("adsumudi", true); saveHighScore("AdSumudi", n); return n; });
       setWon(true);
     }
   }

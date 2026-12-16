@@ -9,7 +9,7 @@ function makeRound() {
   return { values, target };
 }
 
-export default function EquationBuilder() {
+export default function EquationBuilder({ onReward } = {}) {
   const [round, setRound] = useState(makeRound);
   const [slots, setSlots] = useState([null, null, null]);
   const [ops, setOps] = useState(["+", "+"]);
@@ -29,7 +29,7 @@ export default function EquationBuilder() {
   function check() {
     if (slots.some(v => v === null)) return setMessage("Fill all three number spaces first.");
     if (value === round.target) {
-      setScore(s => s + 1);
+      setScore(s => { const n = s + 1; if (onReward) onReward(6, 3); return n; });
       setMessage("🎉 Correct equation! +1 point.");
     } else setMessage(`Not quite. Your equation equals ${value}. Try another arrangement.`);
   }

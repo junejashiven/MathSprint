@@ -1,12 +1,15 @@
 
 import React, { useEffect, useState } from "react";
+import { getAdaptiveLevel, recordAdaptiveResult } from "../lib/adaptive";
+import { sfxCorrect, sfxWrong } from "../lib/sound";
+import { saveHighScore } from "../lib/highscores";
 
-function makeQuestion() {
+function makeQuestion(level = 1) {
   const operations = ["+", "-", "×"];
   const op = operations[Math.floor(Math.random() * operations.length)];
-
-  let a = Math.floor(Math.random() * 20) + 1;
-  let b = Math.floor(Math.random() * 20) + 1;
+  const max = 8 + level * 6;
+  let a = Math.floor(Math.random() * max) + 1;
+  let b = Math.floor(Math.random() * max) + 1;
 
   if (op === "-" && b > a) {
     [a, b] = [b, a];
@@ -20,14 +23,16 @@ function makeQuestion() {
   return { a, b, op, answer };
 }
 
-export default function NumberBlitz() {
-  const [question, setQuestion] = useState(makeQuestion);
+export default function NumberBlitz({ onReward } = {}) {
+  const [level, setLevel] = useState(() => getAdaptiveLevel("blitz"));
+  const [question, setQuestion] = useState(() => makeQuestion(getAdaptiveLevel("blitz")));
   const [answer, setAnswer] = useState("");
   const [score, setScore] = useState(0);
   const [time, setTime] = useState(60);
   const [playing, setPlaying] = useState(false);
   const [feedback, setFeedback] = useState("Press START to play!");
   const [answered, setAnswered] = useState(0);
+  const [combo, setCombo] = useState(0);
 
   useEffect(() => {
     if (!playing) return;
@@ -36,6 +41,8 @@ export default function NumberBlitz() {
       setTime(current => {
         if (current <= 1) {
           setPlaying(false);
+      if (onReward) onReward(score, Math.max(1, Math.floor(score / 2)));
+          saveHighScore("Number Blitz", score);
           setFeedback("Time is up! Great effort!");
           return 0;
         }
@@ -48,6 +55,7 @@ export default function NumberBlitz() {
 
   function startGame() {
     setScore(0);
+    setCombo(0);
     setTime(60);
     setAnswered(0);
     setAnswer("");
@@ -65,9 +73,18 @@ export default function NumberBlitz() {
 
     if (correct) {
       setScore(current => current + 1);
+      setCombo(c => c + 1);
       setFeedback("⚡ CORRECT! +1 POINT!");
+      sfxCorrect();
+      const nextLevel = recordAdaptiveResult("blitz", true);
+      setLevel(nextLevel);
+      if (onReward) onReward(3, 1);
     } else {
+      setCombo(0);
       setFeedback(`Incorrect! The answer was ${question.answer}.`);
+      sfxWrong();
+      const nextLevel = recordAdaptiveResult("blitz", false);
+      setLevel(nextLevel);
     }
 
     setAnswered(current => current + 1);
@@ -169,6 +186,11 @@ export default function NumberBlitz() {
         <div className="blitz-stat">
           <strong>{answered}</strong>
           <span>ANSWERED</span>
+        </div>
+
+        <div className="blitz-stat">
+          <strong>{combo}</strong>
+          <span>COMBO</span>
         </div>
       </div>
 
