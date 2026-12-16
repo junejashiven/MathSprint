@@ -128,8 +128,8 @@ export default function Classroom({ initialRole = "student" }) {
   async function deleteClass(cls) {
     if (!confirm("Delete classroom " + (cls.name || "") + "?")) return;
     await run(async () => {
-      await api("classes", {
-        method: "DELETE",
+      await api("delete-class", {
+        method: "POST",
         body: JSON.stringify({ classId: cls.id }),
       });
       setMessage("Classroom deleted.");

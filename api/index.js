@@ -841,6 +841,73 @@ async function handle(req, res) {
     });
   }
 
+
+  // Public student roster (no login required)
+  if (method === "POST" && route === "roster") {
+    const b = await body(req);
+    const code = String(b.classCode || "").toUpperCase().trim();
+    const classes = await records("classes/");
+    const cls = classes.find((c) => c.code === code && !c.deleted);
+    if (!cls) {
+      return json(res, 404, { error: "That class code is not valid." });
+    }
+    const mem = await records("memberships/" + cls.id + "/");
+    const students = [];
+    for (const m of mem) {
+      const u = (await read("users/" + m.studentId + ".json")) || {};
+      students.push({
+        id: m.studentId,
+        name: m.name || u.name || "Student",
+        needsPassword: !u.passwordHash,
+      });
+    }
+    students.sort((a, b) => a.name.localeCompare(b.name));
+    return json(res, 200, {
+      class: { id: cls.id, name: cls.name, code: cls.code, grade: cls.grade },
+      students,
+    });
+  }
+
+  // Student password set/login (no prior session required)
+  if (method === "POST" && route === "student-login") {
+    const b = await body(req);
+    const studentId = String(b.studentId || "");
+    const password = String(b.password || "");
+    if (!studentId || password.length < 4) {
+      return json(res, 400, {
+        error: "Choose your name and enter a password (at least 4 characters).",
+      });
+    }
+    const student = await read("users/" + studentId + ".json");
+    if (!student || student.role !== "student") {
+      return json(res, 404, { error: "Student not found." });
+    }
+    if (!student.passwordHash) {
+      student.passwordHash = await bcrypt.hash(password, 10);
+      student.needsPassword = false;
+      await save("users/" + studentId + ".json", student);
+      if (student.email) {
+        await save("users/" + hash(student.email) + ".json", student);
+      }
+    } else {
+      const ok = await bcrypt.compare(password, student.passwordHash);
+      if (!ok) {
+        return json(res, 401, { error: "Incorrect password." });
+      }
+    }
+    setSession(res, student);
+    return json(res, 200, {
+      user: {
+        id: student.id,
+        name: student.name,
+        role: "student",
+        teacherId: student.teacherId,
+        classId: student.classId,
+      },
+    });
+  }
+
+
   // --------------------------------------------------
   // EXISTING CLASSROOM API
   // --------------------------------------------------
@@ -872,7 +939,10 @@ async function handle(req, res) {
   }
 
 
-  if (method === "DELETE" && route === "classes") {
+  if (
+    (method === "DELETE" && route === "classes") ||
+    (method === "POST" && route === "delete-class")
+  ) {
     if (user.role !== "teacher") {
       return json(res, 403, { error: "Teachers only." });
     }
@@ -881,7 +951,6 @@ async function handle(req, res) {
     if (!cls) {
       return json(res, 404, { error: "Class not found." });
     }
-    // Soft-delete by renaming path - Blob has no delete in all plans; overwrite with deleted flag
     cls.deleted = true;
     cls.deletedAt = new Date().toISOString();
     await save("classes/" + cls.id + ".json", cls);
@@ -1024,27 +1093,46 @@ async function handle(req, res) {
 
   if (method === "GET" && route === "assignments") {
     const classes = await records("classes/");
+    let allowed = [];
 
-    const allowed =
-      user.role === "teacher"
-        ? classes
-            .filter((c) => c.teacherId === user.id)
-            .map((c) => c.id)
-        : classes
-            .filter((c) => c.teacherId === user.teacherId)
-            .map((c) => c.id);
+    if (user.role === "teacher") {
+      allowed = classes
+        .filter((c) => c.teacherId === user.id && !c.deleted)
+        .map((c) => c.id);
+    } else {
+      // Students: classes they are members of
+      const allMemFolders = [];
+      for (const c of classes) {
+        if (c.deleted) continue;
+        try {
+          const mem = await read("memberships/" + c.id + "/" + user.id + ".json");
+          if (mem) allowed.push(c.id);
+        } catch {}
+      }
+      // fallback teacherId link
+      if (!allowed.length) {
+        allowed = classes
+          .filter((c) => c.teacherId === user.teacherId && !c.deleted)
+          .map((c) => c.id);
+      }
+    }
 
     const all = await records("assignments/");
     const filtered = all.filter((a) => allowed.includes(a.classId));
 
-    // Attach marked results so teachers see submissions
     let results = [];
     try {
       results = await records("results/");
     } catch {}
 
     const withSubs = filtered.map((a) => {
-      const submissions = results.filter((r) => r.assignmentId === a.id);
+      const submissions = results
+        .filter((r) => r.assignmentId === a.id)
+        .map((r) => ({
+          ...r,
+          studentName: r.studentName || r.name || "Student",
+          percent: r.percent ?? r.score ?? null,
+        }));
       return { ...a, submissions };
     });
 
@@ -1249,72 +1337,6 @@ async function handle(req, res) {
     });
     return json(res, 201, {
       student: { id, name, classId: cls.id, needsPassword: true },
-    });
-  }
-
-  // Public-ish: list student names for a class code (for picker)
-  if (method === "POST" && route === "roster") {
-    const b = await body(req);
-    const code = String(b.classCode || "").toUpperCase().trim();
-    const classes = await records("classes/");
-    const cls = classes.find((c) => c.code === code && !c.deleted);
-    if (!cls) {
-      return json(res, 404, { error: "That class code is not valid." });
-    }
-    const mem = await records("memberships/" + cls.id + "/");
-    const students = [];
-    for (const m of mem) {
-      const u = (await read("users/" + m.studentId + ".json")) || {};
-      students.push({
-        id: m.studentId,
-        name: m.name || u.name || "Student",
-        needsPassword: !u.passwordHash,
-      });
-    }
-    students.sort((a, b) => a.name.localeCompare(b.name));
-    return json(res, 200, {
-      class: { id: cls.id, name: cls.name, code: cls.code, grade: cls.grade },
-      students,
-    });
-  }
-
-  // Student claims seat: pick name + set/login password (no email)
-  if (method === "POST" && route === "student-login") {
-    const b = await body(req);
-    const studentId = String(b.studentId || "");
-    const password = String(b.password || "");
-    if (!studentId || password.length < 4) {
-      return json(res, 400, {
-        error: "Choose your name and enter a password (at least 4 characters).",
-      });
-    }
-    const student = await read("users/" + studentId + ".json");
-    if (!student || student.role !== "student") {
-      return json(res, 404, { error: "Student not found." });
-    }
-    if (!student.passwordHash) {
-      // first time — create password
-      student.passwordHash = await bcrypt.hash(password, 10);
-      student.needsPassword = false;
-      await save("users/" + studentId + ".json", student);
-      if (student.email) {
-        await save("users/" + hash(student.email) + ".json", student);
-      }
-    } else {
-      const ok = await bcrypt.compare(password, student.passwordHash);
-      if (!ok) {
-        return json(res, 401, { error: "Incorrect password." });
-      }
-    }
-    setSession(res, student);
-    return json(res, 200, {
-      user: {
-        id: student.id,
-        name: student.name,
-        role: "student",
-        teacherId: student.teacherId,
-        classId: student.classId,
-      },
     });
   }
 
