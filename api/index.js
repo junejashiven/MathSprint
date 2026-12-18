@@ -705,10 +705,11 @@ async function handle(req, res) {
 
     const claims = await verify.json();
 
-    if (
-      claims.aud !== GOOGLE_CLIENT_ID ||
-      claims.email_verified !== "true"
-    ) {
+    const verified =
+      claims.email_verified === true ||
+      claims.email_verified === "true";
+
+    if (claims.aud !== GOOGLE_CLIENT_ID || !verified || !claims.email) {
       return json(res, 401, {
         error: "Google account verification failed.",
       });
@@ -841,6 +842,15 @@ async function handle(req, res) {
     });
   }
 
+
+
+  // Public: expose Google client id (OAuth client IDs are public by design)
+  if (method === "GET" && route === "google-config") {
+    return json(res, 200, {
+      clientId: GOOGLE_CLIENT_ID || null,
+      enabled: Boolean(GOOGLE_CLIENT_ID),
+    });
+  }
 
   // Public student roster (no login required)
   if (method === "POST" && route === "roster") {

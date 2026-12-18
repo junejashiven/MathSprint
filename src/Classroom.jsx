@@ -164,6 +164,82 @@ export default function Classroom({ initialRole = "student" }) {
     });
   }
 
+  async function googleSignIn() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const cfg = await api("google-config");
+      if (!cfg.enabled || !cfg.clientId) {
+        setMessage("GOOGLE_CLIENT_ID is missing on the server. Add it in Vercel → Settings → Environment Variables, then redeploy.");
+        return;
+      }
+
+      // Wait for GIS script
+      let tries = 0;
+      while ((!window.google || !window.google.accounts) && tries < 40) {
+        await new Promise((r) => setTimeout(r, 100));
+        tries += 1;
+      }
+      if (!window.google || !window.google.accounts) {
+        setMessage("Google script failed to load. Check your network / ad blockers.");
+        return;
+      }
+
+      await new Promise((resolve, reject) => {
+        try {
+          window.google.accounts.id.initialize({
+            client_id: cfg.clientId,
+            callback: async (response) => {
+              try {
+                if (!response.credential) {
+                  reject(new Error("No credential from Google."));
+                  return;
+                }
+                const result = await api("google", {
+                  method: "POST",
+                  body: JSON.stringify({ credential: response.credential }),
+                });
+                setUser(result.user);
+                setRole("teacher");
+                setMessage("Signed in with Google as " + (result.user.name || result.user.email));
+                resolve();
+              } catch (err) {
+                reject(err);
+              }
+            },
+            auto_select: false,
+          });
+          // One-tap / prompt
+          window.google.accounts.id.prompt((notification) => {
+            if (notification && notification.isNotDisplayed && notification.isNotDisplayed()) {
+              // Fallback: render a temporary google button
+              const host = document.getElementById("google-btn-host");
+              if (host) {
+                host.innerHTML = "";
+                window.google.accounts.id.renderButton(host, {
+                  theme: "outline",
+                  size: "large",
+                  text: "signin_with",
+                  shape: "rectangular",
+                  width: 280,
+                });
+                setMessage("Use the Google button below to continue.");
+              } else {
+                reject(new Error("Google prompt was blocked. Allow cookies/popups for this site."));
+              }
+            }
+          });
+        } catch (e) {
+          reject(e);
+        }
+      });
+    } catch (e) {
+      setMessage(e.message || "Google sign-in failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function studentLoginSubmit(e) {
     e.preventDefault();
     if (!pickedStudent) return;
@@ -338,22 +414,16 @@ export default function Classroom({ initialRole = "student" }) {
               <button
                 className="secondary-button"
                 type="button"
-                onClick={async () => {
-                  try {
-                    if (!window.google || !window.google.accounts) {
-                      setMessage("Add Google Identity script + GOOGLE_CLIENT_ID in Vercel to enable Google sign-in. Email/password still works.");
-                      return;
-                    }
-                    setMessage("Complete Google sign-in in the popup…");
-                  } catch (e) {
-                    setMessage(e.message || "Google sign-in unavailable");
-                  }
-                }}
+                disabled={busy}
+                onClick={googleSignIn}
               >
                 🔐 Sign in with Google
               </button>
             </p>
-            <p className="game-hint">Teachers can use email/password or Google (when configured).</p>
+            <div id="google-btn-host" style={{ marginTop: 10 }}></div>
+            <p className="game-hint">
+              Teachers: email/password or Google. In Vercel set GOOGLE_CLIENT_ID (and add this site to Authorized JavaScript origins in Google Cloud).
+            </p>
           </>
         )}
 
